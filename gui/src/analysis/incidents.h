@@ -15,7 +15,7 @@
 #include "analysis/diagnosis.h"
 #include "data/metric_store.h"
 #include "analysis/rules.h"
-#include "data/shm_reader.h"
+#include "data/link_status.h"
 
 struct IncidentAlert {
 	int rule_id = 0;
@@ -89,7 +89,7 @@ struct TargetStatus {
 
 std::vector<TargetStatus> build_status(const MetricStore &, const IncidentBook &);
 // "All 4 targets are healthy." / "2 of 4 targets need attention: ..."
-std::string status_sentence(const std::vector<TargetStatus> &, const ReaderStatus &);
+std::string status_sentence(const std::vector<TargetStatus> &, const LinkStatus &);
 Health worst_health(const std::vector<TargetStatus> &);
 
 // Plain-text (markdown-ish) version of one incident, for clipboard and the report.

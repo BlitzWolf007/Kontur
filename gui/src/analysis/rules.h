@@ -17,7 +17,7 @@
 #include <vector>
 
 #include "data/metric_store.h"
-#include "data/shm_reader.h"
+#include "data/link_status.h"
 
 enum class RMetric : int {
 	// ---- per-sample metrics (evaluated once per new record of a target) ----
@@ -144,7 +144,7 @@ public:
 	bool save();
 	int add_rule();           // returns the new rule id
 
-	void evaluate(const MetricStore &, const ReaderStatus &);
+	void evaluate(const MetricStore &, const LinkStatus &);
 	void reset_state();
 
 	std::vector<ActiveAlert> active() const;

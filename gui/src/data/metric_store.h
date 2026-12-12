@@ -4,11 +4,11 @@
 #include <string>
 #include <vector>
 
-#include "obs_shm.h"
+#include "obs_record.h"
 
 // Sampling window for one process.
 struct Sample {
-	obs_interval r;          // raw record from shared memory
+	obs_interval r;          // raw record from the collector
 	double end_s = 0;        // monotonic seconds when this window closed
 	double duration_s = 1;   // how long the window lasted
 };

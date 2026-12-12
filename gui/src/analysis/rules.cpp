@@ -9,7 +9,7 @@
 #include <limits>
 
 #include "imgui.h"
-#include "obs_shm.h"
+#include "obs_record.h"
 #include "ui/panels.h"
 
 namespace {
@@ -443,7 +443,7 @@ void RuleEngine::step(const Rule &r, int pid, const std::string &target, double 
 	}
 }
 
-void RuleEngine::evaluate(const MetricStore &st, const ReaderStatus &rs) {
+void RuleEngine::evaluate(const MetricStore &st, const LinkStatus &rs) {
 	if (rs.restarts != seen_restarts_) {
 		seen_restarts_ = rs.restarts;
 		reset_state();

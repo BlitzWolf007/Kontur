@@ -9,7 +9,9 @@
 #include <linux/types.h>
 #endif
 
-#define KONTUR_PAGE_FAULT_NUM_DURATION_BUCKETS 5
+#include "hist.h"
+
+#define KONTUR_PAGE_FAULT_NUM_DURATION_BUCKETS KONTUR_HIST_BUCKETS
 
 typedef enum kontur_page_fault_kind {
     KONTUR_PAGE_FAULT_KIND_MINOR = 0,

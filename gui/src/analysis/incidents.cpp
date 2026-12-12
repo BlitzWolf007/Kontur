@@ -276,10 +276,10 @@ Health worst_health(const std::vector<TargetStatus> &v) {
 	return w;
 }
 
-std::string status_sentence(const std::vector<TargetStatus> &v, const ReaderStatus &rs) {
-	if (!rs.connected) return "Waiting for the observer to start publishing.";
+std::string status_sentence(const std::vector<TargetStatus> &v, const LinkStatus &rs) {
+	if (!rs.connected) return "Waiting for the eBPF collector to produce data (see the Targets tab).";
 	if (rs.heartbeat_age_s > 3.0)
-		return sfmt("The observer has been silent for %.0f s: everything shown may be out of date.", rs.heartbeat_age_s);
+		return sfmt("The collector has been silent for %.0f s: everything shown may be out of date.", rs.heartbeat_age_s);
 	if (v.empty()) return "Connected, but no process has reported yet.";
 	size_t bad = 0;
 	for (const TargetStatus &t : v) if (t.health != Health::Ok) bad++;

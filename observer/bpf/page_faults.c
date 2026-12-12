@@ -36,9 +36,10 @@ struct {
     __type(value, kontur_inflight_page_fault_t);
 } page_fault_inflight SEC(".maps");
 
+/* Per-process statistics (key: tgid), one copy per CPU. */
 struct {
-    __uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
-    __uint(max_entries, 1);
+    __uint(type, BPF_MAP_TYPE_PERCPU_HASH);
+    __uint(max_entries, 4096);
     __type(key, __u32);
     __type(value, kontur_page_fault_stats_t);
 } page_fault_stats_map SEC(".maps");
@@ -48,11 +49,7 @@ struct {
     __uint(max_entries, 1 << 21); /* 2 MiB */
 } page_fault_events SEC(".maps");
 
-static __always_inline kontur_page_fault_stats_t *this_cpu_page_fault_stats(void)
-{
-    __u32 zero = 0;
-    return bpf_map_lookup_elem(&page_fault_stats_map, &zero);
-}
+KONTUR_STATS_FOR(page_fault_stats_for, page_fault_stats_map, kontur_page_fault_stats_t)
 
 SEC("tracepoint/exceptions/page_fault_user")
 int handle_user_page_fault(kontur_page_fault_user_ctx_t *ctx)
@@ -63,7 +60,7 @@ int handle_user_page_fault(kontur_page_fault_user_ctx_t *ctx)
     if (!should_track(pid))
         return 0;
 
-    kontur_page_fault_stats_t *st = this_cpu_page_fault_stats();
+    kontur_page_fault_stats_t *st = page_fault_stats_for(pid);
     if (st)
         st->faults++;
 
@@ -115,7 +112,7 @@ int BPF_PROG(handle_mm_fault_exit, struct vm_area_struct *vma,
     __u64 duration = now > state->start_ns ? now - state->start_ns : 0;
     __u32 bucket = duration_bucket(duration);
     __u8 kind = KONTUR_PAGE_FAULT_KIND_UNCLASSIFIED;
-    kontur_page_fault_stats_t *st = this_cpu_page_fault_stats();
+    kontur_page_fault_stats_t *st = page_fault_stats_for(pid);
 
     if (ret & KONTUR_VM_FAULT_MAJOR) {
         kind = KONTUR_PAGE_FAULT_KIND_MAJOR;
@@ -130,24 +127,27 @@ int BPF_PROG(handle_mm_fault_exit, struct vm_area_struct *vma,
     }
 
     if (st)
-        st->duration_hist[bucket]++;
+        st->duration_hist[hist_bucket(duration)]++;
 
-    kontur_page_fault_event_t *ev =
-        bpf_ringbuf_reserve(&page_fault_events, sizeof(*ev), 0);
-    if (!ev) {
-        if (st)
-            st->ringbuf_drops++;
-    } else {
-        ev->ts_ns = state->start_ns;
-        ev->duration_ns = duration;
-        ev->address = state->address;
-        ev->ip = state->ip;
-        ev->error_code = state->error_code;
-        ev->pid = pid;
-        ev->tid = (__u32)pid_tgid;
-        ev->duration_bucket = bucket;
-        ev->kind = kind;
-        bpf_ringbuf_submit(ev, 0);
+    /* Events only for the interesting faults: major, or slow (>= event_min_ns). */
+    if (kind == KONTUR_PAGE_FAULT_KIND_MAJOR || duration >= event_min_ns) {
+        kontur_page_fault_event_t *ev =
+            bpf_ringbuf_reserve(&page_fault_events, sizeof(*ev), 0);
+        if (!ev) {
+            if (st)
+                st->ringbuf_drops++;
+        } else {
+            ev->ts_ns = state->start_ns;
+            ev->duration_ns = duration;
+            ev->address = state->address;
+            ev->ip = state->ip;
+            ev->error_code = state->error_code;
+            ev->pid = pid;
+            ev->tid = (__u32)pid_tgid;
+            ev->duration_bucket = bucket;
+            ev->kind = kind;
+            bpf_ringbuf_submit(ev, 0);
+        }
     }
 
     bpf_map_delete_elem(&page_fault_inflight, &pid_tgid);
@@ -159,11 +159,12 @@ int handle_page_fault_thread_exit(void *ctx)
 {
     (void)ctx;
     __u64 pid_tgid = bpf_get_current_pid_tgid();
+    __u32 pid = pid_tgid >> 32;
     kontur_inflight_page_fault_t *state =
         bpf_map_lookup_elem(&page_fault_inflight, &pid_tgid);
 
     if (state) {
-        kontur_page_fault_stats_t *st = this_cpu_page_fault_stats();
+        kontur_page_fault_stats_t *st = page_fault_stats_for(pid);
         if (st)
             st->unclassified_faults++;
         bpf_map_delete_elem(&page_fault_inflight, &pid_tgid);

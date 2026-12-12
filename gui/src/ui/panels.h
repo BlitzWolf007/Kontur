@@ -5,7 +5,9 @@
 #include "analysis/incidents.h"
 #include "data/metric_store.h"
 #include "analysis/rules.h"
-#include "data/shm_reader.h"
+#include "data/link_status.h"
+
+class Collector;
 
 // State of the Diff tab. Moments are absolute (monotonic seconds), so a moment
 // stays on the same data while time moves on.
@@ -22,8 +24,8 @@ struct UiState {
 	int sel_pid = 0;
 	double window_s = 120;
 	bool frozen = false;
-	// How often the GUI polls shared memory and redraws, like btop's update rate.
-	// Does NOT change how often the observer publishes (that is the writer's job).
+	// How often the GUI moves new records into the store and redraws (btop-style).
+	// Does NOT change how often the collector samples the kernel (--interval-ms).
 	int update_ms = 1000;
 	double xmin = 0, xmax = 1;        // shared (linked) time axis
 	double warn_p99_us = 1000;        // KPI colour thresholds (syscall p99)
@@ -35,7 +37,8 @@ struct UiState {
 	RuleEngine rules;                 // alert rules + log (Rules tab)
 	IncidentBook incidents;           // grouped alerts + diagnoses (Incidents tab)
 	DiffState diff;                   // Diff tab
-	ReaderStatus link;                // latest observer link status (set every frame)
+	LinkStatus link;                  // latest collector status (set every frame)
+	Collector *collector = nullptr;   // the data source (Targets tab drives it)
 	int focus_incident = -1;          // Incidents tab: open this incident card
 	std::string report_text;          // Compare tab: generated markdown
 	std::string report_msg;
@@ -45,7 +48,7 @@ struct UiState {
 
 // Tab indices (order of the tabs in main.cpp).
 enum Tab { TAB_OVERVIEW = 0, TAB_LATENCY, TAB_SYSCALLS, TAB_SCHED, TAB_IO, TAB_EVENTS, TAB_COMPARE,
-	   TAB_INCIDENTS, TAB_DIFF, TAB_RULES, TAB_COUNT };
+	   TAB_INCIDENTS, TAB_DIFF, TAB_RULES, TAB_TARGETS, TAB_COUNT };
 
 // panels.cpp
 void draw_overview(MetricStore &, UiState &);
@@ -62,5 +65,7 @@ void draw_incidents(MetricStore &, UiState &);
 void draw_diff(MetricStore &, UiState &);
 // panel_report.cpp (shown at the bottom of the Compare tab)
 void draw_report_section(MetricStore &, UiState &);
+// panel_targets.cpp
+void draw_targets(MetricStore &, UiState &);
 // rules.cpp
 void draw_rules(MetricStore &, UiState &);

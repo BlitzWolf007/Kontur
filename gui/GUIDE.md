@@ -13,10 +13,10 @@ The dashboard shows those once-per-second answers as graphs. It does **not** sho
 Data path:
 
 ```
-kernel events -> eBPF counters -> observer (C) -> shared memory -> this GUI
+kernel events -> eBPF programs -> BPF maps / ring buffers -> collector thread (inside this app) -> this GUI
 ```
 
-Each second the observer writes one **record** per watched process. A record holds counters, such as "12,000 syscalls this second", and **histograms**, which are explained next. The GUI keeps up to 1 hour of records per process.
+Each second the collector reads the kernel counters and builds one **record** per watched process. A record holds counters, such as "12,000 syscalls this second", and **histograms**, which are explained next. The GUI keeps up to 1 hour of records per process.
 
 ### Words you need
 
@@ -48,10 +48,11 @@ Percentiles here are **estimates**. The observer only gives bucket counts, so th
 
 | Text | Meaning |
 |---|---|
-| **LIVE - observer pid N, last update X s ago** (green) | The observer is writing. "Last update" is the age of its last heartbeat. Normally under 1 s. |
-| **STALE - observer silent for X s** (red) | The segment exists but nothing was published for more than 3 s. The observer stopped or hung. |
-| **WAITING for observer** (orange) | The shared-memory segment `/obs_metrics` doesn't exist yet. Start the observer or the mock. |
-| **INCOMPATIBLE shared-memory layout** | The observer was built against a different `obs_shm.h` version. Rebuild both sides from the same header. |
+| **LIVE eBPF - U/N probe groups, T targets** (green / yellow) | The eBPF programs are attached and measuring. Yellow means some probe group was rejected by the kernel: its panels are greyed out (reason in the Targets tab). |
+| **DEMO - synthetic data** (yellow) | Started with `--demo`: fake processes, nothing real is measured. |
+| **LOADING eBPF programs...** (orange) | The collector is loading the programs into the kernel (takes a moment). |
+| **NO PERMISSION - eBPF could not be loaded** (red) | Missing `CAP_BPF` / `CAP_PERFMON`. Start via `./run_ebpf.sh` or use `--demo`. |
+| **STALE - collector silent for X s** (red) | Nothing was sampled for more than 3 s: the collector hung. |
 
 Next to it, in grey:
 
@@ -74,14 +75,13 @@ Details per target are in the **Incidents** tab. The rules badge next to the sta
 
 - **Target**: which process the single-process tabs (Overview, Latency, Syscalls, Scheduler & memory, I/O, Events) show. The entry reads `label comm [pid]`, for example `market-data/net md-net-consumer [41003]`. The **Compare** tab has its own checkboxes and ignores this.
 - **Window**: how much history is displayed and aggregated: 30 s, 1 min, 2 min (default), 5 min, 10 min, 30 min. It affects plots **and** every summary computed "over the window" (the Latency tab's histogram and CDF, the Syscalls table, the Compare table, CSV export).
-- **Update** (slider + `-` / `+` buttons, like btop): how often the GUI **polls** shared memory and refreshes the plots. Default **1000 ms**. Range 50–5000 ms (log scale). `-` makes it faster, `+` makes it slower.
-  - This only changes the **GUI**. It does **not** tell the observer to publish more often.
-  - If the observer still writes once a second, setting Update to 100 ms just means you check ten times and only get new data once.
-  - To actually get denser samples with the mock, restart it with e.g. `./bazel-bin/mock_observer --interval-ms 100`.
+- **Update** (slider + `-` / `+` buttons, like btop): how often the GUI **collects** new records and refreshes the plots. Default **1000 ms**. Range 50–5000 ms (log scale). `-` makes it faster, `+` makes it slower.
+  - This only changes the **GUI**. It does **not** change how often the kernel counters are sampled (that is `--interval-ms`).
+  - If the collector still samples once a second, setting Update to 100 ms just means you check ten times and only get new data once.
+  - To actually get denser samples, start with e.g. `./run_ebpf.sh --interval-ms 100`.
 - **Freeze**: stops reading new data so you can study the screen.
   - The plots stop following "now", so you can pan and zoom them freely.
-  - The observer keeps writing into shared memory. When you unfreeze, the GUI catches up.
-  - Shared memory holds the last **600 records in total, across all processes**. With four targets that is about 150 s. Freeze much longer than that and old records are lost, and the "lost" counter rises.
+  - The collector keeps sampling; new records queue up (up to 20,000) and appear when you unfreeze.
 - **Export CSV**: writes `obs_export_<pid>.csv` in the folder you launched the GUI from, for the selected target and current window. A message next to the button shows the row count. Columns: `wall_ts_s, pid, syscalls, errors, p50_ns, p99_ns, p999_ns, cpu_percent, ctx_switches, runnable_delay_ns, rss_bytes, page_faults_minor, page_faults_major, read_bytes, write_bytes`.
 - **ImPlot demo**: opens the plotting library's own demo window. It is only useful for developers, so ignore it.
 - **Rules badge** (next to the status line): green "rules OK", amber "N warnings" or red "N CRITICAL". Click it to open the Rules tab (section 9).
@@ -249,7 +249,7 @@ The **shm** variant shows almost no read/write operations: data moves through sh
 
 ## 7. Tab: Events
 
-A log of thread lifecycle events (`thread_start`, `thread_exit`) published by the observer. Newest first. Alerts are **not** here: all alerts are built in the GUI by the Rules engine (tab 11).
+A log of discrete events from the kernel ring buffers: `thread_start` / `thread_exit`, `slow_syscall` (which syscall, how long; threshold `--slow-us`, default 1000 us) and `page_fault` / `major_fault` (handling time). At most 200 slow-call/fault events per second are kept. Newest first. Alerts are **not** here: all alerts are built in the GUI by the Rules engine (tab 11).
 
 - **Only selected target** (checkbox): filter by the Target dropdown, or show everything.
 - **Clear highlight**: removes the yellow marker.
@@ -435,13 +435,24 @@ Newest first, with filters (fired, cleared, warn, crit, only the selected target
     2026-12-12 13:18:46 FIRED   WARN [p99 syscall latency high] md-shm-consumer (41001): Syscall latency p99 = 2017 us > 1000 us (held 2 samples) | p99 2.02ms, 5 calls/s >=10ms, slowest futex 18.8ms, CPU 33%, runnable 1.5%, ctx 1011/s, RSS 10 MB; likely cause: CPU starvation (threads ready but no core)
     2026-12-12 13:18:54 CLEARED WARN [p99 syscall latency high] md-shm-consumer (41001): Syscall latency p99 back to 85.31 us (threshold > 1000); peak was 3818, lasted 8s
 
-Tip: with the mock, watch the rules fire during the burst and CPU-starvation windows. To reach them quickly start it with `--phase 60` (it jumps into the 90 s script at second 60).
+Tip: with `--demo`, watch the rules fire during the burst and CPU-starvation windows. To reach them quickly add `--phase 60` (it jumps into the 90 s script at second 60).
 
 ---
 
-## 12. What the mock data is simulating
+## 11b. Tab: Targets (what is being observed)
 
-When you run `./run_mock.sh` you see four fake processes, so you can learn the screens before real data exists:
+- **Data source**: live eBPF or demo, and why it is not running if it is not (for example missing privileges, with the fix).
+- **Probe table**: each probe group (syscalls, scheduler, migrations, threads, io, pagefaults, blockio) shows *attached* or *unavailable*; hover or read below for the kernel's message. One failed group only greys out its own panels.
+- **Observed processes**: pid, name, label, role, state (*arming*, *measuring*, *exited*), samples. `remove` stops observing it.
+- **Watch by process name**: every process whose name contains the text is added automatically (rescanned every 2 s). Same as `--comm`.
+- **Add a process**: pick from the live process list, optionally give a label and a role (producer / consumer; `auto` guesses from names containing "producer"/"consumer"), press *Add selected*.
+- **Restart collector** reloads the probes and clears the history.
+
+---
+
+## 12. What the demo data is simulating
+
+When you run `./run_ebpf.sh --demo` you see four fake processes, so you can learn the screens before real data exists:
 
 | Process | Behaviour |
 |---|---|
@@ -456,7 +467,7 @@ A **90-second script** repeats:
 - **seconds 65 to 73**: CPU starvation. Runnable delay jumps, context switches multiply, slow-call and CPU-wait rules fire, and p99 climbs into the milliseconds.
 - **first 4 live seconds**: start-up page faults, extra block I/O on the producer, thread start events.
 
-Try these: watch the heatmap during the starvation window and see the band lift; click a row in the **Rules** log or open the card in **Incidents** to find that same moment on the plots; go to **Compare**, tick all consumers, and read the CDF to see why shm is fastest. `./run_mock.sh --required-only` mimics an observer that only has the required syscall metrics, so you can see which panels grey out.
+Try these: watch the heatmap during the starvation window and see the band lift; click a row in the **Rules** log or open the card in **Incidents** to find that same moment on the plots; go to **Compare**, tick all consumers, and read the CDF to see why shm is fastest. `./run_ebpf.sh --demo --required-only` mimics an observer that only has the required syscall metrics, so you can see which panels grey out.
 
 The numbers are invented to look plausible. They only show how the screens behave, not real measurements.
 

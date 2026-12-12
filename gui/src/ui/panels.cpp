@@ -535,10 +535,10 @@ void draw_events(MetricStore &st, UiState &ui) {
 	ImGui::SameLine();
 	if (ImGui::SmallButton("Clear highlight")) ui.sel_event_t = -1;
 	ImGui::TextDisabled("Click a row to highlight it as a yellow line on all time plots (Overview / Scheduler).");
-	if (ImGui::BeginTable("ev", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_Borders | ImGuiTableFlags_ScrollY |
+	if (ImGui::BeginTable("ev", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_Borders | ImGuiTableFlags_ScrollY |
 					   ImGuiTableFlags_SizingStretchProp)) {
 		ImGui::TableSetupColumn("when"); ImGui::TableSetupColumn("pid"); ImGui::TableSetupColumn("type");
-		ImGui::TableSetupColumn("tid");
+		ImGui::TableSetupColumn("tid"); ImGui::TableSetupColumn("detail");
 		ImGui::TableSetupScrollFreeze(0, 1);
 		ImGui::TableHeadersRow();
 		for (size_t i = st.events.size(); i-- > 0;) {
@@ -551,9 +551,24 @@ void draw_events(MetricStore &st, UiState &ui) {
 			if (ImGui::Selectable(lbl, ui.sel_event_t == e.t, ImGuiSelectableFlags_SpanAllColumns)) ui.sel_event_t = e.t;
 			ImGui::TableNextColumn(); ImGui::Text("%d", e.e.pid);
 			ImGui::TableNextColumn();
-			const char *tn = e.e.type == OBS_EV_THREAD_START ? "thread_start" : e.e.type == OBS_EV_THREAD_EXIT ? "thread_exit" : "unknown";
+			const char *tn = "unknown";
+			char detail[96] = "";
+			switch (e.e.type) {
+			case OBS_EV_THREAD_START: tn = "thread_start"; break;
+			case OBS_EV_THREAD_EXIT: tn = "thread_exit"; break;
+			case OBS_EV_SLOW_SYSCALL:
+				tn = "slow_syscall";
+				snprintf(detail, sizeof detail, "%s took %s%s", syscall_name(e.e.syscall_nr),
+					 fmt_ns((double)e.e.duration_ns).c_str(), (e.e.flags & OBS_EVF_FAILED) ? " (failed)" : "");
+				break;
+			case OBS_EV_PAGE_FAULT:
+				tn = (e.e.flags & OBS_EVF_MAJOR) ? "major_fault" : "page_fault";
+				snprintf(detail, sizeof detail, "handled in %s", fmt_ns((double)e.e.duration_ns).c_str());
+				break;
+			}
 			ImGui::Text("%s", tn);
 			ImGui::TableNextColumn(); ImGui::Text("%d", e.e.tid);
+			ImGui::TableNextColumn(); ImGui::TextUnformatted(detail);
 		}
 		ImGui::EndTable();
 	}
