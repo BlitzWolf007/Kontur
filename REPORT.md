@@ -36,27 +36,39 @@ On `sys_enter` we store a timestamp keyed by thread. On `sys_exit` we subtract, 
 
 ## The window
 
-`cd gui && ./run_ebpf.sh --comm md-` is the live view. `./run_ebpf.sh --demo` is the same window with scripted data and no root.
+`cd gui && ./run_ebpf.sh --comm md-` watches a live process. `./run_ebpf.sh --demo` is the same window with made-up data, so you can click around without root.
 
-- Watch one pid, or every process whose name starts with a prefix (`md-`, `io-`). The Targets tab lists them and shows which probe groups attached. A group the kernel rejects greys out only its own panels.
-- Overview plots the syscall rate, CPU, and a latency heatmap. The heatmap is the fine 23-bucket scale. The JSON line still has the five assignment buckets.
-- Syscalls splits each call by name: how many, and what share of the time they took. A rare slow call can take more time than a common fast one.
-- Scheduler & memory splits the second into on-CPU, blocked (lock, `fsync`, a peer), and waiting for a core.
-- Rules watch a metric each sample. A rule fires after it stays past the threshold for N samples and clears after two good ones. The list below is that log for the `io-unix` pair.
+- Pick a pid, or a name prefix (`md-`, `io-`). Targets lists them and which probe groups attached. If the kernel rejects one group, only that group's panels go grey.
+- Overview is the syscall rate, the CPU, and the latency heatmap. The heatmap uses the fine buckets. The JSON line still has the five from the assignment.
+- Syscalls lists each call by name: how many, and what fraction of the time.
+- Scheduler & memory splits the second into time on a core, time blocked, and time waiting for a core.
+- A rule fires when a number stays past its threshold for a few samples in a row, and clears after two samples that are fine.
 
-The first three frames were taken with `--demo`, before eBPF was attaching, so the corner says `DEMO`. The last two are from the course VM.
+The first three are `--demo` (the corner says DEMO). The last three are the course VM, on the `io-unix` pair.
 
-![Overview](results/screenshots/overview.png)
+Demo overview. The shared-memory consumer sits around 2.4k calls/s and about 55% CPU. The bright band in the heatmap is the fast calls.
 
-![Syscall mix: futex is most of the calls](results/screenshots/syscalls.png)
+![Demo overview](results/screenshots/overview.png)
 
-![Scheduler: on-CPU against time blocked in the lock](results/screenshots/scheduler.png)
+Same process, syscall tab. Most calls are `futex`. `nanosleep` is only 5% of the count and about half the time.
 
-Seven of eight probe groups attached. Page faults are the one the verifier rejected. The `io-unix` producer and consumer have exited; the table keeps the 20 samples each of them produced.
+![Demo syscall mix](results/screenshots/syscalls.png)
 
-![Targets, live: syscalls and I/O attached, page faults unavailable](results/screenshots/targets-live.png)
+Scheduler tab. The blue area is time blocked, which for this process is the lock. Waiting for a core stays near the bottom.
 
-![Rules: critical latency and CPU-starvation alerts on the io-unix pair](results/screenshots/rules-live.png)
+![Demo scheduler](results/screenshots/scheduler.png)
+
+Live overview, `io-unix` producer, near the end of the run. About 212 calls/s and almost no CPU. p99.9 is 894 ms because of the slow calls. The plots only fill the right side: the process was not alive for the whole two-minute window.
+
+![Live overview](results/screenshots/overview-live.png)
+
+Targets on the same run. Seven groups attached. Page faults failed in the verifier, so that row is red. Both processes have exited; the 20 samples stay in the table.
+
+![Live targets](results/screenshots/targets-live.png)
+
+Rules for those two processes. The critical rows are the slow-call latency and the "starved of CPU" rule. A lot of the detail text says the thread was blocked in `sendto`, which fits a producer waiting on the socket.
+
+![Live rules](results/screenshots/rules-live.png)
 
 ## Which IPC makes the most system calls
 
