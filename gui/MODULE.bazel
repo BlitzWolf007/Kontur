@@ -1,0 +1,34 @@
+module(
+    name = "obs_gui",
+    version = "0.1.0",
+)
+
+bazel_dep(name = "rules_cc", version = "0.2.27")
+
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+http_archive(
+    name = "imgui",
+    build_file = "//third_party:imgui.BUILD",
+    sha256 = "3872a5f90df78fced023c1945f4466b654fd74573370b77b17742149763a7a7c",
+    strip_prefix = "imgui-1.91.9",
+    urls = ["https://github.com/ocornut/imgui/archive/refs/tags/v1.91.9.tar.gz"],
+)
+
+http_archive(
+    name = "implot",
+    build_file = "//third_party:implot.BUILD",
+    sha256 = "961df327d8a756304d1b0a67316eebdb1111d13d559f0d3415114ec0eb30abd1",
+    strip_prefix = "implot-0.16",
+    urls = ["https://github.com/epezent/implot/archive/refs/tags/v0.16.tar.gz"],
+)
+
+# The eBPF side lives in the sibling ../observer directory; expose its sources
+# (bpf programs + shared headers) so the GUI build can compile them.
+new_local_repository = use_repo_rule("@bazel_tools//tools/build_defs/repo:local.bzl", "new_local_repository")
+
+new_local_repository(
+    name = "observer_src",
+    build_file = "//third_party:observer_src.BUILD",
+    path = "../observer",
+)

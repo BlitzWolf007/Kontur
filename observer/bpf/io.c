@@ -25,9 +25,10 @@ struct {
     __type(value, kontur_inflight_io_t);
 } io_inflight SEC(".maps");
 
+/* Per-process statistics (key: tgid), one copy per CPU. */
 struct {
-    __uint(type, BPF_MAP_TYPE_PERCPU_ARRAY);
-    __uint(max_entries, 1);
+    __uint(type, BPF_MAP_TYPE_PERCPU_HASH);
+    __uint(max_entries, 4096);
     __type(key, __u32);
     __type(value, kontur_io_stats_t);
 } io_stats_map SEC(".maps");
@@ -37,11 +38,7 @@ struct {
     __uint(max_entries, 1 << 21); /* 2 MiB */
 } io_events SEC(".maps");
 
-static __always_inline kontur_io_stats_t *this_cpu_io_stats(void)
-{
-    __u32 zero = 0;
-    return bpf_map_lookup_elem(&io_stats_map, &zero);
-}
+KONTUR_STATS_FOR(io_stats_for, io_stats_map, kontur_io_stats_t)
 
 /*
  * Syscall numbers from arch/x86/entry/syscalls/syscall_64.tbl.
@@ -127,7 +124,7 @@ int handle_io_sys_enter(struct bpf_raw_tracepoint_args *ctx)
     state.syscall_nr = syscall_nr;
 
     if (bpf_map_update_elem(&io_inflight, &pid_tgid, &state, BPF_ANY) != 0) {
-        kontur_io_stats_t *st = this_cpu_io_stats();
+        kontur_io_stats_t *st = io_stats_for(pid);
         if (st)
             st->start_failures++;
     }
@@ -148,13 +145,13 @@ int handle_io_sys_exit(struct bpf_raw_tracepoint_args *ctx)
     if (!state)
         return 0;
 
-    kontur_io_stats_t *st = this_cpu_io_stats();
+    kontur_io_stats_t *st = io_stats_for(pid);
     __u64 now = bpf_ktime_get_ns();
     __u64 duration = now > state->start_ns ? now - state->start_ns : 0;
     __s64 ret = (__s64)ctx->args[1];
 
     if (st) {
-        st->duration_hist[duration_bucket(duration)]++;
+        st->duration_hist[hist_bucket(duration)]++;
         if (ret < 0) {
             st->errors++;
         }
@@ -171,21 +168,23 @@ int handle_io_sys_exit(struct bpf_raw_tracepoint_args *ctx)
         }
     }
 
-    kontur_io_event_t *ev = bpf_ringbuf_reserve(&io_events, sizeof(*ev), 0);
-    if (!ev) {
-        if (st)
-            st->ringbuf_drops++;
-    } else {
-        ev->ts_ns = state->start_ns;
-        ev->duration_ns = duration;
-        ev->bytes = ret > 0 ? (__u64)ret : 0;
-        ev->pid = pid;
-        ev->tid = (__u32)pid_tgid;
-        ev->fd = state->fd;
-        ev->syscall_nr = state->syscall_nr;
-        ev->ret = ret;
-        ev->direction = state->direction;
-        bpf_ringbuf_submit(ev, 0);
+    if (emit_io_events) {
+        kontur_io_event_t *ev = bpf_ringbuf_reserve(&io_events, sizeof(*ev), 0);
+        if (!ev) {
+            if (st)
+                st->ringbuf_drops++;
+        } else {
+            ev->ts_ns = state->start_ns;
+            ev->duration_ns = duration;
+            ev->bytes = ret > 0 ? (__u64)ret : 0;
+            ev->pid = pid;
+            ev->tid = (__u32)pid_tgid;
+            ev->fd = state->fd;
+            ev->syscall_nr = state->syscall_nr;
+            ev->ret = ret;
+            ev->direction = state->direction;
+            bpf_ringbuf_submit(ev, 0);
+        }
     }
 
     bpf_map_delete_elem(&io_inflight, &pid_tgid);

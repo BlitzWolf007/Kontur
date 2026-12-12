@@ -1,0 +1,91 @@
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+
+# The measurement records the whole app works with (no IPC, plain structs).
+cc_library(
+    name = "obs_record",
+    hdrs = ["include/obs_record.h"],
+    includes = ["include"],
+)
+
+# The eBPF programs of the observer (../observer/bpf/*.c), compiled for the
+# running kernel's BTF and wrapped into a skeleton header (bpf/observer.skel.h).
+# tools/build_bpf.sh needs clang + bpftool; it reads /sys/kernel/btf/vmlinux, so
+# the rule runs unsandboxed.
+genrule(
+    name = "observer_skeleton",
+    srcs = ["@observer_src//:bpf_srcs"],
+    outs = ["bpf/observer.skel.h"],
+    cmd = "$(location //tools:build_bpf.sh) $@ $(locations @observer_src//:bpf_srcs)",
+    tags = [
+        "local",
+        "no-remote",
+    ],
+    tools = ["//tools:build_bpf.sh"],
+)
+
+cc_library(
+    name = "bpf_skeleton",
+    hdrs = [":observer_skeleton"],
+    linkopts = [
+        "-lbpf",
+        "-lelf",
+        "-lz",
+    ],
+)
+
+# Loads the eBPF programs, samples their maps, feeds the GUI (or demo data).
+cc_library(
+    name = "collector",
+    srcs = [
+        "src/collector/bpf_session.cpp",
+        "src/collector/collector.cpp",
+        "src/collector/demo_source.cpp",
+        "src/collector/proc_info.cpp",
+    ],
+    hdrs = [
+        "src/collector/bpf_session.h",
+        "src/collector/collector.h",
+        "src/collector/demo_source.h",
+        "src/collector/proc_info.h",
+        "src/data/link_status.h",
+        "src/data/metric_store.h",
+    ],
+    includes = ["src"],
+    linkopts = ["-lpthread"],
+    deps = [
+        ":bpf_skeleton",
+        ":obs_record",
+        "@observer_src//:shared",
+    ],
+)
+
+# The dashboard.
+cc_binary(
+    name = "obs_gui",
+    srcs = [
+        "src/analysis/diagnosis.cpp",
+        "src/analysis/diagnosis.h",
+        "src/analysis/incidents.cpp",
+        "src/analysis/incidents.h",
+        "src/analysis/report.cpp",
+        "src/analysis/report.h",
+        "src/analysis/rules.cpp",
+        "src/analysis/rules.h",
+        "src/data/metric_store.cpp",
+        "src/ui/main.cpp",
+        "src/ui/panel_diff.cpp",
+        "src/ui/panel_incidents.cpp",
+        "src/ui/panel_report.cpp",
+        "src/ui/panel_targets.cpp",
+        "src/ui/panels.cpp",
+        "src/ui/panels.h",
+        "src/ui/ui_common.h",
+    ],
+    includes = ["src"],
+    deps = [
+        ":collector",
+        ":obs_record",
+        "@imgui",
+        "@implot",
+    ],
+)

@@ -1,21 +1,19 @@
 ## Task
 
-Complete the TODOs to build a per-process syscall observer:
+The syscall observer is `bpf/syscalls.c` (entry, exit, histogram, thread cleanup) and `user/main.c` (per-CPU sum and per-interval delta). `REPORT.md` maps these onto the six assignment steps.
 
-* `observer.bpf.c` (TODO 1-4): record syscall entry time, compute duration on exit, fill the histogram and error counters.
-* `main.c` (TODO 5-6): aggregate the per-CPU stats and compute per-interval deltas.
-
-Build and run (Linux, root):
+Build from the repository root with `./run.sh`, or by hand:
 
 ```console
-bazel build //observer
-sudo ./bazel-bin/observer/observer <PID>
+meson setup observer/builddir observer
+meson compile -C observer/builddir
+sudo observer/builddir/user/observer <PID>
 ```
 
 Expected output: one JSON line per second with `syscall_count`, `syscall_errors` and `syscall_duration_histogram`.
-Bonus: extend the observer with the metrics below.
+The metrics below are the ones the same program also reports.
 
-## Obeserved metrics per process
+## Observed metrics per process
 
 ### 1. CPU time
 

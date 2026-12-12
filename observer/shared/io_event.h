@@ -9,7 +9,9 @@
 #include <linux/types.h>
 #endif
 
-#define KONTUR_IO_NUM_DURATION_BUCKETS 5
+#include "hist.h"
+
+#define KONTUR_IO_NUM_DURATION_BUCKETS KONTUR_HIST_BUCKETS
 
 typedef enum kontur_io_direction {
     KONTUR_IO_DIRECTION_READ = 0,
