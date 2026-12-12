@@ -34,6 +34,30 @@ On `sys_enter` we store a timestamp keyed by thread. On `sys_exit` we subtract, 
 {"event":"sample","pid":9369,"syscall_count":97086,"syscall_errors":354,"unmatched_exits":0,"start_failures":0,"syscall_duration_histogram":[75172,19991,1918,5,0]}
 ```
 
+## The window
+
+`cd gui && ./run_ebpf.sh --comm md-` is the live view. `./run_ebpf.sh --demo` is the same window with scripted data and no root.
+
+- Watch one pid, or every process whose name starts with a prefix (`md-`, `io-`). The Targets tab lists them and shows which probe groups attached. A group the kernel rejects greys out only its own panels.
+- Overview plots the syscall rate, CPU, and a latency heatmap. The heatmap is the fine 23-bucket scale. The JSON line still has the five assignment buckets.
+- Syscalls splits each call by name: how many, and what share of the time they took. A rare slow call can take more time than a common fast one.
+- Scheduler & memory splits the second into on-CPU, blocked (lock, `fsync`, a peer), and waiting for a core.
+- Rules watch a metric each sample. A rule fires after it stays past the threshold for N samples and clears after two good ones. The list below is that log for the `io-unix` pair.
+
+The first three frames were taken with `--demo`, before eBPF was attaching, so the corner says `DEMO`. The last two are from the course VM.
+
+![Overview](results/screenshots/overview.png)
+
+![Syscall mix: futex is most of the calls](results/screenshots/syscalls.png)
+
+![Scheduler: on-CPU against time blocked in the lock](results/screenshots/scheduler.png)
+
+Seven of eight probe groups attached. Page faults are the one the verifier rejected. The `io-unix` producer and consumer have exited; the table keeps the 20 samples each of them produced.
+
+![Targets, live: syscalls and I/O attached, page faults unavailable](results/screenshots/targets-live.png)
+
+![Rules: critical latency and CPU-starvation alerts on the io-unix pair](results/screenshots/rules-live.png)
+
 ## Which IPC makes the most system calls
 
 Sockets. Shared memory barely enters the kernel.
@@ -67,16 +91,6 @@ Market-data and the cpu-intensive socket runs sit almost entirely in `<10µs`. T
 ![Duration buckets. The `<10ms` bars are the io-intensive runs.](results/plots/histograms.png)
 
 The same JSON line also carries CPU, context switches, runnable delay, off-CPU time split into blocked versus waiting for a core, RSS, read/write bytes, block I/O, and the top syscalls. One shared-memory consumer sample: `futex` 82443 of 97086 calls, CPU 45%, 58195 context switches, 260 ms blocked, `dropped_events` 0.
-
-## The window
-
-`cd gui && ./run_ebpf.sh --comm md-` is the live view. These frames were taken with `--demo` (before we got the eBPF working), so the corner says `DEMO`. The layout is the same one you get against a live process.
-
-![Overview](results/screenshots/overview.png)
-
-![Syscall mix: futex is most of the calls](results/screenshots/syscalls.png)
-
-![Scheduler: on-CPU against time blocked in the lock](results/screenshots/scheduler.png)
 
 ## How we used an LLM
 
