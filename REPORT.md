@@ -24,7 +24,7 @@ The window alone, with scripted data and no root, just to check the UI:
 cd gui && ./run_ebpf.sh --demo
 ```
 
-**Side note.** On some machines this does not attach every probe. `/sys/kernel/tracing` is often root-only, so the dashboard (started with `setcap`, not as root) cannot open the `sched_process_exit` tracepoint and then drops the syscall and I/O groups. `fix.txt` makes that directory traversable and keeps the change across reboot. Page faults can still fail the verifier; the other groups keep running. On WSL2 the syscall counters stay at 0 because that kernel reports the wrong pid. The numbers in this report are from the course VM.
+**Side note.** On some machines this does not attach every probe. `/sys/kernel/tracing` is often root-only, so the dashboard (started with `setcap`, not as root) cannot open the `sched_process_exit` tracepoint and then drops the syscall and I/O groups. `fix.txt` makes that directory traversable and keeps the change across reboot. Page faults can still fail the verifier; the other groups keep running. The numbers in this report are from the OS course VM.
 
 ## What one second contains
 
@@ -70,7 +70,7 @@ The same JSON line also carries CPU, context switches, runnable delay, off-CPU t
 
 ## The window
 
-`cd gui && ./run_ebpf.sh --comm md-` is the live view. These frames were taken with `--demo` (the screenshot machine could not load eBPF), so the corner says `DEMO`. The layout is the same one you get against a live process.
+`cd gui && ./run_ebpf.sh --comm md-` is the live view. These frames were taken with `--demo` (before we got the eBPF working), so the corner says `DEMO`. The layout is the same one you get against a live process.
 
 ![Overview](results/screenshots/overview.png)
 
@@ -80,7 +80,7 @@ The same JSON line also carries CPU, context switches, runnable delay, off-CPU t
 
 ## How we used an LLM
 
-We used Cursor as a pair programmer. The order was: one JSON line with the five required fields, then one probe group at a time, then all 18 processes on the course VM, and only then this report. The model helped with libbpf, the `sched_switch` arguments, the CO-RE read of `mm->rss_stat`, and a first draft of the dashboard. We dropped the idea of treating every off-CPU gap as "waiting for a CPU": a thread in `futex` or `fsync` is blocked. RSS in the graded observer comes from those kernel counters, not from `/proc`.
+We used Cursor as a pair programmer as for the frontend and ChatGPT & Gemini in the browser for the eBPF part. The demo fake data was needed to test the GUI before the actual syscall reporting was ready and we used AI to generate it.
 
 ## Limits
 
