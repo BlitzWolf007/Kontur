@@ -42,9 +42,6 @@
 #define NR_TABLE 512 /* per-syscall tables are indexed by x86_64 syscall number */
 #define TOP_N 5
 
-/* ------------------------------------------------------------------------ */
-/* Configuration and logging                                                 */
-/* ------------------------------------------------------------------------ */
 
 struct config {
 	unsigned interval_ms;   /* sampling period */
@@ -96,10 +93,8 @@ static __u64 now_ns(void)
 	return (__u64)ts.tv_sec * 1000000000ULL + (__u64)ts.tv_nsec;
 }
 
-/* ------------------------------------------------------------------------ */
-/* Probe groups: a group the kernel rejects is skipped, the rest keep working */
-/* ------------------------------------------------------------------------ */
 
+/* A group the kernel rejects is skipped. The others keep running. */
 enum {
 	G_SYSCALLS, G_SCHED, G_MIGRATE, G_THREADS, G_IO, G_FAULTS, G_BLOCK, G_MEMORY, G_COUNT
 };
@@ -227,9 +222,6 @@ static struct observer_bpf *load_and_attach(void)
 
 static bool has(int g) { return (active_groups >> g) & 1; }
 
-/* ------------------------------------------------------------------------ */
-/* Syscall names                                                             */
-/* ------------------------------------------------------------------------ */
 
 static const char *const syscall_names[NR_TABLE] = {
 	[0] = "read", [1] = "write", [2] = "open", [3] = "close", [4] = "stat", [5] = "fstat",
@@ -260,9 +252,6 @@ static void json_syscall_name(FILE *f, unsigned nr)
 		fprintf(f, "\"nr_%u\"", nr);
 }
 
-/* ------------------------------------------------------------------------ */
-/* Targets                                                                   */
-/* ------------------------------------------------------------------------ */
 
 struct snapshot {
 	kontur_syscall_stats_t sys;
@@ -340,9 +329,6 @@ static void sub_words(void *dst, const void *a, const void *b, size_t words)
 		d[i] = x[i] >= y[i] ? x[i] - y[i] : 0;
 }
 
-/* ------------------------------------------------------------------------ */
-/* JSON output                                                               */
-/* ------------------------------------------------------------------------ */
 
 /* Assignment buckets: <10us, <100us, <1ms, <10ms, >=10ms from the 23 fine ones. */
 static void coarse_hist(const __u64 *fine, __u64 out[5])
@@ -509,9 +495,6 @@ static void emit_sample(struct observer_bpf *skel, struct target *t, __u64 now,
 	t->prev_ts = now;
 }
 
-/* ------------------------------------------------------------------------ */
-/* Ring buffer events                                                        */
-/* ------------------------------------------------------------------------ */
 
 static int on_thread_event(void *ctx, void *data, size_t sz)
 {
@@ -565,9 +548,6 @@ static int on_fault_event(void *ctx, void *data, size_t sz)
 	return 0;
 }
 
-/* ------------------------------------------------------------------------ */
-/* Main                                                                      */
-/* ------------------------------------------------------------------------ */
 
 static int libbpf_log(enum libbpf_print_level lvl, const char *fmt, va_list ap)
 {

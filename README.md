@@ -29,12 +29,11 @@ Then use the observer to compare the workloads and IPC mechanisms and explain th
 ├── market-data/               # market data feed (producer -> consumer)
 ├── cpu-intensive/             # consumer does heavy computation (Collatz)
 ├── io-intensive/              # many small I/O operations
-├── example/                   # minimal eBPF syscall counter - start here
-└── observer/                  # the eBPF observer - your work goes here
-    ├── observer.bpf.c         # kernel side (eBPF programs)
-    ├── main.c                 # user side (loads programs, prints stats)
-    ├── observer.h             # types shared by both sides
-    └── BUILD.bazel
+├── observer/                  # eBPF programs (bpf/) and the C observer (user/)
+├── gui/                       # live dashboard, its own Bazel workspace
+├── results/                   # measured JSON, SUMMARY.md, plots (not overwritten by run.sh)
+├── run.sh                     # build and run one workload; writes run_output/
+└── REPORT.md                  # analysis
 ```
 
 Each workload has three variants (`shm`, `unix-sock`, `net-sock`), each with a `producer` and a `consumer`.
@@ -59,8 +58,7 @@ See [market-data/README.md](market-data/README.md) for details.
 
 ### 0. Getting started
 
-If this is your first eBPF program, start with [example/](example/README.md): a ~30-line program that counts the syscalls of a process.
-Build it, run it, and try the small changes suggested there before moving to the observer.
+The observer lives in `observer/`. `REPORT.md` maps the six required steps onto the code that is there now (`observer/bpf/syscalls.c` and `observer/user/main.c`) and answers the analysis questions from `results/`.
 
 ### 1. Syscall observer (required)
 
@@ -74,6 +72,8 @@ Complete the `TODO`s in `observer/`:
 | 4 | `observer.bpf.c` | clean up when a thread exits |
 | 5 | `main.c` | compute the difference between two samples |
 | 6 | `main.c` | read the per-CPU map and sum the values |
+
+In this tree, steps 1–4 are `observer/bpf/syscalls.c` (the bucket function is `observer/bpf/common.h`) and steps 5–6 are `observer/user/main.c`. `REPORT.md` section 4 is the mapping.
 
 Expected output (one line per second):
 
@@ -181,16 +181,21 @@ Run a workload together with the observer:
 ./run.sh <market-data|cpu-intensive|io-intensive> <shm|unix|net> [consumer|producer]
 ```
 
-The script builds everything, starts the producer and the consumer, attaches the observer to the chosen process (`consumer` by default) and writes one JSON object per second to `results/<workload>-<ipc>-<role>.json`.
-Use these files for the analysis in `REPORT.md`.
+The script builds the workloads and the observer, starts the producer and the consumer, and attaches the observer to the chosen process (`consumer` by default). A fresh capture is written to `run_output/<workload>-<ipc>-<role>.json`. The files already in `results/` are the run used by `REPORT.md`; `run.sh` does not overwrite them.
 
-You can also run the binaries by hand (the producer must start first and input files are opened relative to the variant directory):
+All 18 combinations, then a summary of whatever `run.sh` just wrote:
+
+```console
+./scripts/run_all.sh
+```
+
+You can also run the binaries by hand (the producer must start first, and input files are opened relative to the variant directory):
 
 ```console
 cd market-data/shm/
 ../../bazel-bin/market-data/md-shm-producer &
 ../../bazel-bin/market-data/md-shm-consumer &
-sudo ../../bazel-bin/observer/observer $(pgrep -n md-shm-consumer)
+sudo ../../observer/builddir/user/observer $(pgrep -n md-shm-consumer)
 ```
 
 Useful targets:
@@ -215,7 +220,7 @@ Useful targets:
 There is no automatic checker: the captured events depend on the kernel, the VM and the load of the system.
 Your solution is evaluated based on:
 
-* the `results/*.json` files you generate with `run.sh` (committed with your solution)
+* the `results/*.json` files committed with the solution (a fresh `./run.sh` writes `run_output/` and leaves these in place)
 * the explanations in `REPORT.md`
 * a short presentation of your observer
 

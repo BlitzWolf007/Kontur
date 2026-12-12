@@ -2,10 +2,6 @@
 #include "syscall_event.h"
 #include <bpf/bpf_tracing.h>
 
-/**
- * In-flight syscall state.
- */
-
 typedef struct kontur_inflight_syscall {
     __u64 start_ns;
     __s64 syscall_nr;
@@ -58,10 +54,6 @@ struct {
     __uint(max_entries, 1 << 21); /* 2 MiB */
 } syscall_events SEC(".maps");
 
-/**
- * Helpers
- */
-
 KONTUR_STATS_FOR(stats_for, stats, kontur_syscall_stats_t)
 
 static const kontur_syscall_nr_stats_t syscall_nr_zero;
@@ -94,10 +86,6 @@ static __always_inline void account_by_nr(__u32 pid, __s64 nr, __u64 duration,
     if (mx && duration > *mx)
         *mx = duration;
 }
-
-/**
- * Tracing
- */
 
 SEC("raw_tp/sys_enter")
 int handle_sys_enter(struct bpf_raw_tracepoint_args *ctx)
@@ -181,10 +169,6 @@ int handle_sys_exit(struct bpf_raw_tracepoint_args *ctx)
     bpf_map_delete_elem(&inflight, &pid_tgid);
     return 0;
 }
-
-/**
- * Cleanup
- */
 
 SEC("tracepoint/sched/sched_process_exit")
 int handle_thread_exit(void *ctx)

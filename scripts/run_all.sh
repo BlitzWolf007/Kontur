@@ -4,7 +4,8 @@
 #   ./scripts/run_all.sh                 # needs sudo (loads eBPF)
 #   UPDATES_REPEAT=500 MAX_SECONDS=15 ./scripts/run_all.sh    # quicker
 #
-# Output: results/<workload>-<ipc>-<role>.json, results/SUMMARY.md, results/plots/
+# Output: run_output/<workload>-<ipc>-<role>.json and run_output/SUMMARY.md.
+# The committed snapshot in results/ is left untouched.
 set -uo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
@@ -20,5 +21,5 @@ for workload in market-data cpu-intensive io-intensive; do
 	done
 done
 
-python3 scripts/analyze.py results
-echo "Done. Commit results/*.json and paste results/SUMMARY.md into REPORT.md."
+python3 scripts/analyze.py run_output
+echo "Done. New captures are in run_output/. The submitted snapshot stays in results/."

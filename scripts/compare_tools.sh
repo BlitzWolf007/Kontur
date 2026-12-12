@@ -1,11 +1,11 @@
 #!/bin/bash
 # Compare the observer with strace -c and perf trace on the same process.
 #   ./scripts/compare_tools.sh PID [seconds]
-# Output goes to results/compare-<pid>-*.txt. Needs sudo, strace and (optionally) perf.
+# Output goes to run_output/compare-<pid>-*.txt. Needs sudo, strace and (optionally) perf.
 set -uo pipefail
 pid=${1:?usage: $0 PID [seconds]}; secs=${2:-5}
 root=$(cd "$(dirname "$0")/.." && pwd)
-mkdir -p "$root/results"; out="$root/results/compare-$pid"
+mkdir -p "$root/run_output"; out="$root/run_output/compare-$pid"
 sudo=sudo; [ "$(id -u)" -eq 0 ] && sudo=
 
 echo "observer ($secs s)..."

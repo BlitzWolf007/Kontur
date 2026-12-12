@@ -1,0 +1,19 @@
+# Recreated by `bazel build`. These symlinks point at a local cache and must
+# not be committed.
+/bazel-bin
+/bazel-out
+/bazel-testlogs
+/bazel-Kontur
+/gui/bazel-*
+
+# Local build trees and a fresh run.sh capture. results/ is the snapshot
+# submitted with the report and is not ignored.
+/observer/builddir/
+/gui/.run/
+/run_output/
+
+# Written by the dashboard when it is used (next to the working directory).
+obs_rules.cfg
+obs_rules.log
+obs_rules.cfg.old
+obs_export_*.csv

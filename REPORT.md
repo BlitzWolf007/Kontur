@@ -87,7 +87,7 @@ There are two ways to look at the same kernel programs.
 | Sampling | `-i` milliseconds, default 1000 | `--interval-ms`, default 1000 |
 | Needs | root, or `CAP_BPF` + `CAP_PERFMON` + `CAP_SYS_RESOURCE` | the same, via `gui/run_ebpf.sh` |
 
-`./run.sh` builds both the workloads (Bazel) and the observer (Meson), starts producer and consumer on a large copy of the input, attaches the observer, and writes `results/<workload>-<ipc>-<role>.json`. The shipped `updates*.txt` files finish in a few milliseconds, which is shorter than one sample, so `run.sh` repeats `updates__10k.txt` (`UPDATES_REPEAT`, default 2000, about 20 million lines) in a scratch directory. The workload sources are not modified.
+`./run.sh` builds both the workloads (Bazel) and the observer (Meson), starts producer and consumer on a large copy of the input, attaches the observer, and writes `run_output/<workload>-<ipc>-<role>.json`. The files in `results/` are the measured run quoted below. A later `./run.sh` does not overwrite them. The shipped `updates*.txt` files finish in a few milliseconds, which is shorter than one sample, so `run.sh` repeats `updates__10k.txt` (`UPDATES_REPEAT`, default 2000, about 20 million lines) in a scratch directory. The workload sources are not modified.
 
 ```console
 ./run.sh market-data shm consumer
@@ -329,7 +329,7 @@ A few ideas the screen depends on:
 
 ## 7. Analysis
 
-The questions below are answered from how the three IPC paths and the three workloads are written, and from what the observer is built to see. The bar charts are **schematic**. They show the shape we expect, not a measured run. After `./scripts/run_all.sh`, `results/SUMMARY.md` and `results/plots/` are the measured versions of these same pictures; those are the numbers to quote in the presentation. `scripts/analyze.py` builds them from the JSON lines (syscalls per second, the five-bucket histogram, CPU, context switches, the syscall mix).
+The questions below are answered from how the three IPC paths and the three workloads are written, and then checked against the measured run in `results/`. The bar charts are the shape the code leads you to expect. The numbers are in `results/SUMMARY.md` and `results/plots/`, and the three comparisons a presentation needs are quoted in section 7.4. `scripts/analyze.py` builds that summary from the JSON lines (syscalls per second, the five-bucket histogram, CPU, context switches, the syscall mix).
 
 ### 7.1 Which IPC mechanism makes the most system calls?
 
@@ -440,17 +440,27 @@ flowchart LR
 
 A practical way to read a shift: if the *whole* histogram moves right, every call got slower (the machine, or the call itself, got heavier). If the fast buckets stay put and a few counts appear in `>=10ms`, those are tail events, not a new steady state. The dashboard's Latency tab says which of the two it is; the JSON histogram is enough to see it by eye.
 
-### 7.4 What we would quote from a measured run
+### 7.4 The measured run
 
-For each of the 18 files `results/<workload>-<ipc>-<role>.json`, the summary table should include:
+`results/SUMMARY.md` is every one of the 18 JSON files added up. These are the rows the three questions turn on. Rates are per second, averaged over the samples in that file.
 
-- syscalls per second, and the top names in `top_syscalls`
-- the five histogram percentages
-- `cpu_percent`, context switches per second, `runnable_delay_ms`
-- read/write operations and bytes
-- `block_io_requests` for the io-intensive consumer
+**Which IPC makes the most system calls.** On market-data, the consumer:
 
-The presentation then points at three rows: the IPC with the highest syscall rate, one shm row next to one socket row, and one cpu-intensive histogram next to one io-intensive histogram. `scripts/overhead.sh` adds the cost of watching (wall time with the observer attached and without it). `scripts/compare_tools.sh` puts the same PID under `strace -c` and `perf trace -s`. `strace` stops the process on every call, so its throughput is not comparable; that gap is the reason to use eBPF.
+| IPC | syscalls/s | what they are |
+| --- | ---: | --- |
+| shm | 42514 | `futex` 85%, `write` 15% |
+| unix | 827347 | `recvfrom` 99% |
+| net | 780977 | `recvfrom` 99% |
+
+UNIX and TCP are the same order of magnitude, and both are about twenty times the shared-memory consumer. The producer side is the same story with `sendto` in place of `recvfrom` (unix 796129/s, net 418927/s, shm 44066/s, and shm is again mostly `futex`). Time inside those calls follows the count: on the socket consumers, `recvfrom` is about 99% of syscall time; on shm, `futex` is about 99%.
+
+**Why shared memory looks different.** The shm consumer still does work (CPU about 40%, 23627 context switches per second, 205 ms per second waiting for a CPU). It just does not enter the kernel to copy the packet. The calls it does make are the lock. The socket consumers sit near 100% CPU and spend the second inside `recvfrom`.
+
+**How the histogram moves from cpu-intensive to io-intensive.** The cpu-intensive shared-memory pair records 0 system calls per second and about 95–97% CPU: the Collatz loop stays in user space, and the lock is not waited on. Where the cpu-intensive consumer does call the kernel (TCP, 1071 calls/s), 90% of those calls are under 10 µs. The io-intensive consumers are a different shape. The shared-memory one does 1192 calls/s, split about a third under 10 µs, a third under 100 µs, and a third in the 1–10 ms bucket, and 98% of the time inside system calls is `fsync`. That run also records 11404 block requests and 876 ms per second off-CPU. The UNIX and TCP io-intensive consumers land in the same place: about a third of calls in the 1–10 ms bucket, and 99% of syscall time in `fsync`.
+
+Two runs are empty and should be read as empty. `cpu-intensive` shared memory, both sides, really does not call the kernel. `io-intensive` net producer is 29 samples of zeros (no CPU, no calls, no RSS); the consumer of that pair is the one doing the `fsync`. Page faults are 0 in every sampled window. The first touch of a mapping happens before the first one-second sample, so this run does not show them.
+
+`scripts/overhead.sh` adds the cost of watching (wall time with the observer attached and without it). `scripts/compare_tools.sh` puts the same PID under `strace -c` and `perf trace -s` and writes that to `run_output/`, not into `results/`. `strace` stops the process on every call, so its throughput is not comparable; that gap is the reason to use eBPF.
 
 ---
 
@@ -478,7 +488,7 @@ Each line is something the required observer does not have to do. The "example" 
 | Ring buffers | `BPF_MAP_TYPE_RINGBUF` | `syscall_events`, `thread_events`, `page_fault_events` | individual events, not only counters |
 | Overhead | `scripts/overhead.sh` | wall time, with and without the observer | what watching costs |
 | Plots | `scripts/analyze.py` | `results/plots/*.png` | the histograms and the rates over time |
-| Other tools | `scripts/compare_tools.sh` | `results/compare-<pid>-*.txt` | same PID under strace and perf |
+| Other tools | `scripts/compare_tools.sh` | `run_output/compare-<pid>-*.txt` | same PID under strace and perf |
 | Dashboard | `gui/` | the tabs in section 6 | the same records, live, with rules and a written diagnosis |
 
 Not built, on purpose:
@@ -566,7 +576,7 @@ The guide in `gui/GUIDE.md` was written so a reader can check the window without
 - Block completions that we cannot tie to an insert are dropped, not guessed.
 - The programs were brought up on kernel 6.6. A probe this kernel does not have is skipped and named in the `start` line. The rest keep running.
 - One sample per second cannot place a 50-microsecond spike inside the second. The ring buffer is there for the calls that cross the alert threshold; the histogram is there for the shape of the rest.
-- The schematic charts in section 7 are the mechanism. The measured charts are `results/plots/` after a full `run_all.sh`.
+- The schematic charts in section 7 are the mechanism. The measured charts for the submitted run are `results/plots/`.
 
 ---
 

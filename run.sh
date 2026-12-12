@@ -3,7 +3,8 @@
 #   workload: market-data | cpu-intensive | io-intensive
 #   ipc:      shm | unix | net
 #   role:     consumer (default) | producer
-# Output:     results/<workload>-<ipc>-<role>.json (one JSON object per line)
+# Output:     run_output/<workload>-<ipc>-<role>.json (one JSON object per line)
+#             results/ is the committed snapshot and is never written here.
 #
 # Environment:
 #   UPDATES_REPEAT  how many times updates__10k.txt is repeated to build the input
@@ -58,8 +59,11 @@ bazel build //... >/dev/null
 meson compile -C "$root/observer/builddir" >/dev/null
 
 bin=$root/bazel-bin
-out=$root/results/$workload-$ipc-$role.json
-mkdir -p "$root/results"
+# Fresh runs go to run_output/. results/ is the snapshot submitted with the
+# report, so a re-run cannot overwrite it.
+out_dir=${OUT_DIR:-$root/run_output}
+out=$out_dir/$workload-$ipc-$role.json
+mkdir -p "$out_dir"
 
 # Scratch copy of the input files (the workloads open ../updates*.txt relative to
 # their working directory, and the io-intensive consumer writes updates.log there).
