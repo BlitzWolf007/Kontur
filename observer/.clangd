@@ -1,0 +1,22 @@
+CompileFlags:
+  # point clangd to the compile_commands.json Meson generates in observer/builddir
+  CompilationDatabase: builddir
+  Add:
+    - -Ishared
+    - -Ibuilddir/bpf
+
+---
+If:
+  PathMatch: bpf/.*
+CompileFlags:
+  Add:
+    - --target=bpf
+    - -D__TARGET_ARCH_x86
+    - -O2
+
+---
+If:
+  PathMatch: user/.*
+CompileFlags:
+  Add:
+    - -std=gnu23

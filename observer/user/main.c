@@ -36,8 +36,8 @@ static int parse_pid(const char *str, pid_t *pid)
 	return 0;
 }
 
-static void stats_add(struct syscall_stats *dst,
-			  const struct syscall_stats *src)
+static void stats_add(struct kontur_syscall_stats *dst,
+			  const struct kontur_syscall_stats *src)
 {
 	int b;
 
@@ -49,16 +49,16 @@ static void stats_add(struct syscall_stats *dst,
 	dst->start_failures += src->start_failures;
 }
 
-static void stats_sub(struct syscall_stats *dst,
-			  const struct syscall_stats *src)
+static void stats_sub(struct kontur_syscall_stats *dst,
+			  const struct kontur_syscall_stats *src)
 {
 	/* TODO 5: dst -= src, field by field (see stats_add()). */
 	(void)dst;
 	(void)src;
 }
 
-static int read_totals(const struct bpf_map *map, struct syscall_stats *percpu,
-			   int ncpus, struct syscall_stats *total)
+static int read_totals(const struct bpf_map *map, struct kontur_syscall_stats *percpu,
+			   int ncpus, struct kontur_syscall_stats *total)
 {
 	__u32 zero = 0;
 	int cpu;
@@ -79,7 +79,7 @@ static int read_totals(const struct bpf_map *map, struct syscall_stats *percpu,
 	return 0;
 }
 
-static void print_sample(pid_t pid, const struct syscall_stats *s)
+static void print_sample(pid_t pid, const struct kontur_syscall_stats *s)
 {
 	unsigned long long calls = 0;
 	int b;
@@ -104,8 +104,8 @@ static void print_sample(pid_t pid, const struct syscall_stats *s)
 
 int main(int argc, char **argv)
 {
-	struct syscall_stats prev = {0}, cur, delta;
-	struct syscall_stats *percpu = NULL;
+	struct kontur_syscall_stats prev = {0}, cur, delta;
+	struct kontur_syscall_stats *percpu = NULL;
 	struct observer_bpf *skel = NULL;
 	int ret = 1;
 	int ncpus;

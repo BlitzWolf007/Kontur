@@ -42,6 +42,8 @@ sudo=sudo
 root=$(cd "$(dirname "$0")" && pwd)
 cd "$root"
 bazel build //... >/dev/null
+[ -d "$root/observer/builddir" ] || meson setup "$root/observer/builddir" "$root/observer" >/dev/null
+meson compile -C "$root/observer/builddir" >/dev/null
 
 bin=$root/bazel-bin
 out=$root/results/$workload-$ipc-$role.json
@@ -69,7 +71,7 @@ pids+=("$consumer")
 target=$producer
 [ "$role" = consumer ] && target=$consumer
 
-$sudo "$bin/observer/observer" "$target" >"$out" &
+$sudo "$root/observer/builddir/user/observer" "$target" >"$out" &
 pids+=("$!")
 
 wait "$consumer" "$producer" || true
