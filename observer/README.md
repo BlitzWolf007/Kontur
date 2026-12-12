@@ -1,6 +1,6 @@
 ## Task
 
-The syscall observer is `bpf/syscalls.c` (entry, exit, histogram, thread cleanup) and `user/main.c` (per-CPU sum and per-interval delta). `REPORT.md` section 4 maps these onto the six assignment steps.
+The syscall observer is `bpf/syscalls.c` (entry, exit, histogram, thread cleanup) and `user/main.c` (per-CPU sum and per-interval delta). `REPORT.md` maps these onto the six assignment steps.
 
 Build from the repository root with `./run.sh`, or by hand:
 

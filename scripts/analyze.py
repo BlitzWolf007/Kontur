@@ -161,7 +161,6 @@ def main():
         ax.bar([b + i * w for b in range(5)], runs[n][2]["hist_pct"], w, label=n)
     ax.set_xticks([b + 0.4 for b in range(5)])
     ax.set_xticklabels(BUCKETS)
-    ax.set_yscale("symlog")
     ax.set_ylabel("% of syscalls")
     ax.set_title("Syscall duration histogram")
     ax.legend(fontsize=6, ncol=3)
@@ -172,7 +171,10 @@ def main():
     # 2. time series per run: syscalls/s and CPU %
     for n, (samples, _, _) in runs.items():
         fig, axs = plt.subplots(2, 1, figsize=(9, 5), sharex=True)
-        t = [i * s.get("interval_ms", 1000) / 1000.0 for i, s in enumerate(samples)]
+        t, acc = [], 0.0
+        for s in samples:
+            t.append(acc)
+            acc += s.get("interval_ms", 1000) / 1000.0
         axs[0].plot(t, [s.get("syscall_count", 0) * 1000.0 / max(1, s.get("interval_ms", 1000)) for s in samples])
         axs[0].set_ylabel("syscalls/s")
         axs[1].plot(t, [s.get("cpu_percent", 0) for s in samples], color="tab:red")

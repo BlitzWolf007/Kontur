@@ -73,7 +73,7 @@ Complete the `TODO`s in `observer/`:
 | 5 | `main.c` | compute the difference between two samples |
 | 6 | `main.c` | read the per-CPU map and sum the values |
 
-In this tree, steps 1–4 are `observer/bpf/syscalls.c` (the bucket function is `observer/bpf/common.h`) and steps 5–6 are `observer/user/main.c`. `REPORT.md` section 4 is the mapping.
+In this tree, steps 1–4 are `observer/bpf/syscalls.c` (the bucket function is `observer/bpf/common.h`) and steps 5–6 are `observer/user/main.c`. `REPORT.md` maps them onto the code.
 
 Expected output (one line per second):
 
