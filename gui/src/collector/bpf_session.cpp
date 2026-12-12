@@ -194,23 +194,23 @@ BpfSession::Result BpfSession::open(uint64_t slow_ns, std::string &err) {
 			continue;
 		}
 		std::vector<bpf_link *> mine;
-		bool ok = true;
+		int attached = 0;
 		for (bpf_program *p : programs_of(skel_, g)) {
 			g_log.clear();
 			bpf_link *l = bpf_program__attach(p);
 			if (!l) {
-				ps.detail = describe(bpf_program__name(p), errno);
-				ok = false;
-				break;
+				if (!ps.detail.empty()) ps.detail += "\n";
+				ps.detail += describe(bpf_program__name(p), errno);
+				continue;
 			}
 			mine.push_back(l);
+			attached++;
 		}
-		if (!ok) {
-			for (bpf_link *l : mine) bpf_link__destroy(l);
-		} else {
-			links_.insert(links_.end(), mine.begin(), mine.end());
-		}
-		ps.ok = ok;
+		// A cleanup tracepoint can be unreadable (tracefs is often root-only)
+		// while the raw_tp programs in the same group attach with CAP_PERFMON.
+		// Keep those. Dropping the whole group is what left syscall counts at 0.
+		if (attached) links_.insert(links_.end(), mine.begin(), mine.end());
+		ps.ok = attached > 0;
 		probes_.push_back(ps);
 	}
 
@@ -230,6 +230,7 @@ BpfSession::Result BpfSession::open(uint64_t slow_ns, std::string &err) {
 }
 
 bool BpfSession::pid_filter_works() {
+	if (!has("syscalls")) return true;  // the test needs those programs; nothing to conclude
 	const int me = (int)getpid();
 
 	if (!track(me)) return true;  // the map is not writable; nothing to conclude
