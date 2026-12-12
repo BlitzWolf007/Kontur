@@ -1,0 +1,5 @@
+bazel-*
+obs_export_*.csv
+obs_rules.log
+obs_rules.cfg
+obs_rules.cfg.old

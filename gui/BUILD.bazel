@@ -1,0 +1,47 @@
+load("@rules_cc//cc:defs.bzl", "cc_binary", "cc_library")
+
+cc_library(
+    name = "obs_shm",
+    hdrs = ["include/obs_shm.h"],
+    includes = ["include"],
+    linkopts = ["-lrt"],
+)
+
+# The dashboard.
+cc_binary(
+    name = "obs_gui",
+    srcs = [
+        "src/analysis/diagnosis.cpp",
+        "src/analysis/diagnosis.h",
+        "src/analysis/incidents.cpp",
+        "src/analysis/incidents.h",
+        "src/analysis/report.cpp",
+        "src/analysis/report.h",
+        "src/analysis/rules.cpp",
+        "src/analysis/rules.h",
+        "src/data/metric_store.cpp",
+        "src/data/metric_store.h",
+        "src/data/shm_reader.cpp",
+        "src/data/shm_reader.h",
+        "src/ui/main.cpp",
+        "src/ui/panel_diff.cpp",
+        "src/ui/panel_incidents.cpp",
+        "src/ui/panel_report.cpp",
+        "src/ui/panels.cpp",
+        "src/ui/panels.h",
+        "src/ui/ui_common.h",
+    ],
+    includes = ["src"],
+    deps = [
+        ":obs_shm",
+        "@imgui",
+        "@implot",
+    ],
+)
+
+# Fake observer: writes realistic synthetic data into the same shared memory.
+cc_binary(
+    name = "mock_observer",
+    srcs = ["mock/mock_observer.cpp"],
+    deps = [":obs_shm"],
+)
