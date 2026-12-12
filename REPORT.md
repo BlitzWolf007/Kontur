@@ -107,9 +107,3 @@ The same JSON line also carries CPU, context switches, runnable delay, off-CPU t
 ## How we used an LLM
 
 We used Cursor as a pair programmer as for the frontend and ChatGPT & Gemini in the browser for the eBPF part. The demo fake data was needed to test the GUI before the actual syscall reporting was ready and we used AI to generate it.
-
-## Limits
-
-- CPU time is updated at `sched_switch`. A thread that never leaves the core reports that stretch on the next switch.
-- A system-call duration includes time spent asleep. Read it next to the off-CPU split.
-- One sample per second cannot place a 50 µs spike. Calls over 10 ms are also printed on their own as `"event":"slow_syscall"`.
