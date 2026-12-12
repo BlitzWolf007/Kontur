@@ -21,7 +21,7 @@ does not work, as on WSL). The kernel needs BTF (`/sys/kernel/btf/vmlinux`).
 ## Run
 
     cd gui
-    ./run_ebpf.sh --comm md-               # observe every process named md-*  (live eBPF)
+    ./run_ebpf.sh --comm md-               # observe every process whose name starts with md-  (live eBPF)
     ./run_ebpf.sh --pid 1234:db:consumer   # observe one pid with a label and a role
     ./run_ebpf.sh                          # pick processes in the Targets tab
     ./run_ebpf.sh --demo                   # synthetic data, no privileges

@@ -76,7 +76,7 @@ public:
 	// ---- targets (thread-safe) ----
 	void add_target(const TargetSpec &t);
 	void remove_target(int pid);
-	// Observe every process whose name contains `pattern` (rescanned every 2 s).
+	// Observe every process whose name starts with `pattern` (rescanned every 2 s).
 	void add_watch(const std::string &pattern);
 	void remove_watch(const std::string &pattern);
 	std::vector<TargetInfo> targets() const;

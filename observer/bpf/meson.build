@@ -21,6 +21,8 @@ bpf_sources = [
   'sched.c',
   'io.c',
   'page_faults.c',
+  'blk.c',
+  'rss.c',
 ]
 
 bpf_objs = []

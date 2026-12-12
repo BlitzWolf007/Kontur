@@ -62,7 +62,7 @@ static void save_screenshot_if_requested(int w, int h) {
 static void usage(const char *argv0) {
 	printf("usage: %s [options]\n"
 	       "  --pid N[:label[:role]]  observe process N (repeatable); role = producer|consumer\n"
-	       "  --comm NAME             observe every process whose name contains NAME (rescanned every 2 s)\n"
+	       "  --comm NAME             observe every process whose name starts with NAME (rescanned every 2 s)\n"
 	       "  --interval-ms N         sampling interval of the collector (default 1000)\n"
 	       "  --slow-us N             also emit an event for syscalls / page faults slower than N us (default 1000)\n"
 	       "  --demo                  synthetic data instead of eBPF (no privileges needed)\n"
@@ -182,9 +182,15 @@ int main(int argc, char **argv) {
 			ImGui::TextColored(ImVec4(1, .8f, .2f, 1), "DEMO - synthetic data");
 		} else {
 			int up = 0;
-			for (const ProbeStatus &p : rs.probes) up += p.ok;
+			std::string down;
+			for (const ProbeStatus &p : rs.probes) {
+				up += p.ok;
+				if (!p.ok) down += (down.empty() ? "" : ", ") + p.name;
+			}
 			ImGui::TextColored(up == (int)rs.probes.size() ? ImVec4(.4f, 1, .5f, 1) : ImVec4(1, .8f, .2f, 1),
-					   "LIVE eBPF - %d/%d probe groups, %d target%s", up, (int)rs.probes.size(), rs.targets, rs.targets == 1 ? "" : "s");
+					   "LIVE eBPF - %d/%d probe groups%s%s%s, %d target%s", up, (int)rs.probes.size(),
+					   down.empty() ? "" : " (unavailable: ", down.c_str(), down.empty() ? "" : ")",
+					   rs.targets, rs.targets == 1 ? "" : "s");
 		}
 		ImGui::SameLine();
 		ImGui::TextDisabled("| records %llu events %llu lost %llu restarts %u", (unsigned long long)rs.records,

@@ -56,11 +56,18 @@ public:
 	const std::vector<ProbeStatus> &probes() const { return probes_; }
 	bool has(const std::string &group) const;
 
+	// False when this kernel reports syscall events under a pid that is not the
+	// process which made the call (WSL2), so per-process filtering matches
+	// nothing. True on a normal kernel, and true when it cannot be determined.
+	bool pid_filter_works();
+
 	// Start / stop observing a process (thread group id).
 	bool track(int pid);
 	void untrack(int pid);
 
 	KernelSnapshot snapshot(int pid) const;
+	// Resident pages as last seen by the memory probe (0 if none yet / group unavailable).
+	uint64_t rss_pages(int pid) const;
 	// Per-syscall counters of all tracked processes, grouped by pid.
 	std::map<uint32_t, std::vector<SyscallRow>> syscall_table(bool reset_max) const;
 

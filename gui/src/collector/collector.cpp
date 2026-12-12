@@ -236,6 +236,13 @@ void Collector::run_ebpf() {
 		st_.connected = true;
 		st_.probes = s->probes();
 	}
+	if (!s->pid_filter_works()) {
+		std::lock_guard<std::mutex> lk(mu_);
+		st_.message = "This kernel attributes BPF syscall events to the wrong pid, so filtering by pid matches "
+			      "nothing and every counter stays at 0. This is a property of the kernel (observed on WSL2), "
+			      "not of the observer. Run it in the course VM, which uses a normal Linux kernel, and the "
+			      "numbers are real.";
+	}
 	s->set_event_sink([this](const obs_event &e) { push_event(e); });
 	poller_ = std::thread([this] {
 		while (running_) session_->poll_events(100);
@@ -271,7 +278,7 @@ void Collector::scan_watches() {
 	for (const ProcEntry &p : list_processes()) {
 		if (p.pid == self) continue;
 		for (const std::string &pat : pats) {
-			if (p.comm.find(pat) == std::string::npos) continue;
+			if (p.comm.compare(0, pat.size(), pat) != 0) continue;  // name STARTS with the pattern ("md-" must not match systemd-*)
 			bool known;
 			{
 				std::lock_guard<std::mutex> lk(mu_);
@@ -305,9 +312,11 @@ obs_interval Collector::build(Rt &t, uint64_t now, const KernelSnapshot &cur, co
 	std::snprintf(r.comm, sizeof r.comm, "%s", ps.comm.c_str());
 	std::snprintf(r.label, sizeof r.label, "%s", t.info.spec.label.c_str());
 
-	// Always available from /proc.
+	// Resident memory: from the kernel's mm counters via eBPF when that probe is
+	// up and has seen the process; otherwise (and for the thread count) /proc.
 	r.valid_mask |= OBS_V_RSS;
-	r.rss_bytes = ps.rss_bytes;
+	uint64_t pages = s.has("memory") ? s.rss_pages(r.pid) : 0;
+	r.rss_bytes = pages ? pages * (uint64_t)sysconf(_SC_PAGESIZE) : ps.rss_bytes;
 	r.threads_alive = (uint32_t)ps.threads;
 
 	if (s.has("syscalls")) {

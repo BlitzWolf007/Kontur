@@ -3,6 +3,7 @@
 #include <bpf/bpf.h>
 #include <bpf/libbpf.h>
 #include <sys/resource.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <cerrno>
@@ -21,7 +22,7 @@ namespace {
 
 // ---- probe groups --------------------------------------------------------
 
-enum Grp { G_SYSCALLS, G_SCHED, G_MIGRATE, G_THREADS, G_IO, G_FAULTS, G_BLOCK, G_COUNT };
+enum Grp { G_SYSCALLS, G_SCHED, G_MIGRATE, G_THREADS, G_IO, G_FAULTS, G_BLOCK, G_MEMORY, G_COUNT };
 
 struct GroupInfo { const char *name, *what; };
 const GroupInfo kGroups[G_COUNT] = {
@@ -32,6 +33,7 @@ const GroupInfo kGroups[G_COUNT] = {
 	{"io",         "read/write bytes, operations and latency"},
 	{"pagefaults", "minor/major page faults and handling time"},
 	{"blockio",    "block-device requests and latency"},
+	{"memory",     "resident memory (RSS) read from the kernel's mm counters"},
 };
 
 std::vector<bpf_program *> programs_of(observer_bpf *s, int g) {
@@ -45,6 +47,7 @@ std::vector<bpf_program *> programs_of(observer_bpf *s, int g) {
 	case G_FAULTS:   return {s->progs.handle_user_page_fault, s->progs.handle_mm_fault_exit,
 	                         s->progs.handle_page_fault_thread_exit};
 	case G_BLOCK:    return {s->progs.handle_blk_insert, s->progs.handle_blk_issue, s->progs.handle_blk_complete};
+	case G_MEMORY:   return {s->progs.handle_rss_sample};
 	}
 	return {};
 }
@@ -158,7 +161,9 @@ BpfSession::Result BpfSession::open(uint64_t slow_ns, std::string &err) {
 
 	std::vector<std::string> reasons(G_COUNT);
 	if (!skel_) {
-		if (eno == EPERM || eno == EACCES) {
+		// Only EPERM means "missing capability". EACCES is what the verifier returns
+		// when it rejects a program, so that case falls through to per-group loading.
+		if (eno == EPERM && getuid() != 0) {
 			err = why;
 			return Result::NoPermission;
 		}
@@ -170,7 +175,8 @@ BpfSession::Result BpfSession::open(uint64_t slow_ns, std::string &err) {
 			if (t) { observer_bpf__destroy(t); active |= 1u << g; }
 		}
 		if (!active) {
-			err = "no probe group could be loaded:\n" + why;
+			err = "the kernel rejected every probe group.\nwhole object: " + why;
+			for (int g = 0; g < G_COUNT; g++) err += std::string("\n[") + kGroups[g].name + "] " + reasons[g];
 			return Result::Failed;
 		}
 		skel_ = load_groups(active, slow_ns, eno, why);
@@ -223,6 +229,23 @@ BpfSession::Result BpfSession::open(uint64_t slow_ns, std::string &err) {
 	return Result::Ok;
 }
 
+bool BpfSession::pid_filter_works() {
+	const int me = (int)getpid();
+
+	if (!track(me)) return true;  // the map is not writable; nothing to conclude
+	const auto before = snapshot(me);
+	for (int i = 0; i < 200000; i++) (void)getpid();
+	const auto after = snapshot(me);
+	untrack(me);
+
+	uint64_t a = 0, b = 0;
+	for (unsigned i = 0; i < KONTUR_HIST_BUCKETS; i++) {
+		a += before.sys.duration_hist[i];
+		b += after.sys.duration_hist[i];
+	}
+	return b > a;
+}
+
 bool BpfSession::track(int pid) {
 	if (!skel_) return false;
 	uint32_t key = (uint32_t)pid;
@@ -234,6 +257,7 @@ void BpfSession::untrack(int pid) {
 	if (!skel_) return;
 	uint32_t key = (uint32_t)pid;
 	bpf_map_delete_elem(bpf_map__fd(skel_->maps.filtered_pids), &key);
+	bpf_map_delete_elem(bpf_map__fd(skel_->maps.rss_by_pid), &key);
 	for (bpf_map *m : {skel_->maps.stats, skel_->maps.sched_stats, skel_->maps.io_stats_map,
 	                   skel_->maps.page_fault_stats_map, skel_->maps.blk_stats_map})
 		bpf_map_delete_elem(bpf_map__fd(m), &key);
@@ -293,6 +317,14 @@ std::map<uint32_t, std::vector<SyscallRow>> BpfSession::syscall_table(bool reset
 		out[key.pid].push_back(r);
 	}
 	return out;
+}
+
+uint64_t BpfSession::rss_pages(int pid) const {
+	if (!skel_) return 0;
+	uint32_t key = (uint32_t)pid;
+	uint64_t pages = 0;
+	if (bpf_map_lookup_elem(bpf_map__fd(skel_->maps.rss_by_pid), &key, &pages) != 0) return 0;
+	return pages;
 }
 
 uint64_t BpfSession::kernel_drops() const { return 0; }  // per-process drops are in the stats snapshots

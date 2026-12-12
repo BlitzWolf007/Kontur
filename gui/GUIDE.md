@@ -444,7 +444,7 @@ Tip: with `--demo`, watch the rules fire during the burst and CPU-starvation win
 - **Data source**: live eBPF or demo, and why it is not running if it is not (for example missing privileges, with the fix).
 - **Probe table**: each probe group (syscalls, scheduler, migrations, threads, io, pagefaults, blockio) shows *attached* or *unavailable*; hover or read below for the kernel's message. One failed group only greys out its own panels.
 - **Observed processes**: pid, name, label, role, state (*arming*, *measuring*, *exited*), samples. `remove` stops observing it.
-- **Watch by process name**: every process whose name contains the text is added automatically (rescanned every 2 s). Same as `--comm`.
+- **Watch by process name**: every process whose name starts with the text is added automatically (rescanned every 2 s). Same as `--comm`.
 - **Add a process**: pick from the live process list, optionally give a label and a role (producer / consumer; `auto` guesses from names containing "producer"/"consumer"), press *Add selected*.
 - **Restart collector** reloads the probes and clears the history.
 

@@ -127,7 +127,7 @@ void draw_targets(MetricStore &st, UiState &ui) {
 
 	// ---- watch by name -------------------------------------------------------------
 	ImGui::SeparatorText("Watch by process name");
-	ImGui::TextWrapped("Every process whose name contains the text is measured automatically, now and whenever a new one "
+	ImGui::TextWrapped("Every process whose name starts with the text is measured automatically, now and whenever a new one "
 			   "starts (rescanned every 2 s). Example: \"md-\" for md-shm-consumer, md-net-producer, ...");
 	static char watch[64] = "";
 	ImGui::SetNextItemWidth(220);
